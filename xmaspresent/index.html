@@ -9,6 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Waiting+for+the+Sunrise&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Cinzel:wght@700&family=Comic+Neue:wght@700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=IBM+Plex+Mono:wght@600&family=Playfair+Display:wght@700;900&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Space+Grotesk:wght@700&family=VT323&display=swap" rel="stylesheet">
   <script src="../vouchers.js"></script>
   <script src="../cards.js"></script>
@@ -113,6 +114,13 @@
       background:rgba(18,12,10,.35); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); transition:opacity .5s ease, transform .5s ease; z-index:5; }
     @media (pointer:fine){ .papers{ bottom:max(24px, env(safe-area-inset-bottom)); } }
     .shake{ left:50% !important; right:auto !important; transform:translateX(-50%) !important; }
+    .papers{ display:none !important; }
+    .shake{ display:block; }
+    .shake.wait{ display:none !important; }
+    .open-gift{ position:absolute; left:50%; bottom:max(22px, env(safe-area-inset-bottom)); transform:translate(-50%, 14px); opacity:0; pointer-events:none; z-index:6;
+      background:#111; color:#F2D27A; border:0; border-radius:12px; height:46px; padding:0 22px; font:700 16px/1 'Pixelify Sans', system-ui, sans-serif; letter-spacing:1px; cursor:pointer; white-space:nowrap;
+      box-shadow:0 10px 26px rgba(0,0,0,.3); transition:opacity .45s ease, transform .45s cubic-bezier(.2,.9,.25,1.2); }
+    .open-gift.show{ opacity:1; pointer-events:auto; transform:translate(-50%, 0); }
     .papers.gone{ opacity:0; pointer-events:none; transform:translate(-50%, 12px); }
     .papers button{ width:min(34px, 6.6vw); height:min(34px, 6.6vw); flex:none; border-radius:50%; border:2px solid rgba(255,255,255,.55); background-size:180% 180%; background-position:center; cursor:pointer; padding:0; transition:transform .15s ease, border-color .15s ease; }
     .papers button.on{ border-color:#fff; transform:scale(1.15); }
@@ -128,6 +136,7 @@
 <div id="stage">
   <canvas id="gl"></canvas>
   <div class="papers" id="papers"></div>
+  <button class="open-gift" id="open-gift">Abrir el regalo ↓</button>
   <div class="hint gone" id="hint">Grab the paper and keep dragging to rip it off</div>
   <select id="pattern" hidden aria-hidden="true"></select>
   <div class="actions off" id="bar">
@@ -1209,7 +1218,7 @@ function sweep(dt){
 function localXY(e){ const r=canvas.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
 canvas.addEventListener('contextmenu', e=>e.preventDefault());
 canvas.addEventListener('pointerdown', e=>{
-  if(showcase.k>0 || slide.on) return;
+  if(showcase.k>0 || slide.on || letter.stage!=='gift') return;
   try{ canvas.setPointerCapture(e.pointerId); }catch(_){}
   ptr.active.set(e.pointerId, localXY(e));
   const [x,y]=localXY(e); Audio.unlock();
@@ -1302,7 +1311,7 @@ const inside={ kx:0, ky:0, id:null, kind:'card', obj:[], px:0, py:0, vx:0, vy:0,
 addEventListener('pointermove', e=>{ if(e.pointerType==='mouse'){ inside.mx=e.clientX/innerWidth; inside.my=e.clientY/innerHeight; } });
 function onMotion(e){ const a=e.acceleration; if(a && a.x!=null){ inside.dax=a.x; inside.day=a.y; } }        // shaking the phone (m/s²)
 function insideTick(dt){
-  if(dt<=0) return; const live = showcase.k===0 && !torn && !slide.on && !grab.on;
+  if(dt<=0) return; const live = showcase.k===0 && !torn && !slide.on && !grab.on && letter.stage==='gift';
   if(inside.id!==present.id){ inside.id=present.id; inside.kind=INSIDE[present.id]||'card'; const K=KINDS[inside.kind];
     inside.obj=[...Array(K.n)].map((_,i)=>({ x:(Math.random()-.5)*0.6, y:(Math.random()-.5)*0.6, vx:0, vy:0, pf:0.78+0.5*i/Math.max(1,K.n-1)+Math.random()*0.08, last:0 })); }
   // box motion: the mouse position (screen units), smoothed; acceleration from its second difference
@@ -1372,6 +1381,7 @@ function render(){
   gl.bindVertexArray(mesh.sides.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.sides.count);
   gl.bindVertexArray(mesh.walls.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.walls.count);
   gl.uniformMatrix4fv(P.shadow.u.uModel,false,caseModel()); gl.bindVertexArray(caseMesh.vao); gl.drawArrays(gl.TRIANGLES,0,caseMesh.count); gl.uniformMatrix4fv(P.shadow.u.uModel,false,MODEL);
+  if(letter.vao){ gl.uniformMatrix4fv(P.shadow.u.uModel,false,IDENT); gl.bindVertexArray(letter.vao); gl.drawElements(gl.TRIANGLES,letter.count,gl.UNSIGNED_SHORT,0); gl.uniformMatrix4fv(P.shadow.u.uModel,false,MODEL); }
   }
   if(pile.on) for(const b of pile.boxes){ gl.uniformMatrix4fv(P.shadow.u.uModel,false,b.m); gl.bindVertexArray(b.mesh.vao); gl.drawArrays(gl.TRIANGLES,0,b.mesh.count); }
   gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -1382,6 +1392,7 @@ function render(){
 
   gl.useProgram(P.table.p); bindCommon(P.table, IDENT); gl.uniform3fv(P.table.u.uBg,bg); gl.uniform2f(P.table.u.uHalf,lidW/2,lidH/2); gl.uniform1f(P.table.u.uBoxH,boxH); gl.uniform1f(P.table.u.uLift,showcase.lift); gl.uniform2f(P.table.u.uSlide,slide.x,0);
   gl.bindVertexArray(mesh.table.vao); gl.drawArrays(gl.TRIANGLES,0,mesh.table.count);
+  drawLetter();
 
   if(!hideMain){
   gl.useProgram(P.lid.p); bindCommon(P.lid); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,lidTex); gl.uniform1i(P.lid.u.uTex,0); gl.uniform2f(P.lid.u.uLid,lidW,lidH);
@@ -1431,7 +1442,7 @@ function frame(now){
   cam.yaw+=(cam.tyaw-cam.yaw)*Math.min(1,dt*3); cam.pitch+=(cam.tpitch-cam.pitch)*Math.min(1,dt*3);
   insideTick(dt);
   if(showcase.k>0) updateShowcase(dt); else setView(cam.yaw,cam.pitch);
-  updateSlide(dt); updateBoxShake(dt); updateCase(dt);
+  updateSlide(dt); updateBoxShake(dt); updateCase(dt); updateLetter(dt);
   updateAwake();
   S.breaks=0; let steps=0;
   const maxSteps = perf.sim>17 ? 2 : 3;      // under heavy load, ease off instead of letting the frame rate collapse
@@ -1670,7 +1681,7 @@ $('#start-btn').onclick=()=>{ Audio.unlock(); enableGyro(); intro.classList.remo
 // a shared link skips the intro: the table colour fades in and their gift falls straight onto it
 function openSharedGift(){
   intro.classList.add('hidden'); pile.on=false;
-  const s=showcase; s.leaving=true; s.lt=1.05; s.fade=1;
+  const s=showcase; s.k=0; s.lift=0; s.fade=0;
   addEventListener('pointerup', ()=>{ Audio.unlock(); enableGyro(); }, { once:true });   // sound and tilt need a tap first
   setTimeout(()=>{ $('#bar').classList.remove('off'); if(!firstTear) $('#hint').classList.remove('gone'); }, 1200); }
 
@@ -1681,7 +1692,7 @@ const CASE_SIDE=0.8, CASE_TH=0.06;
 const caseS={ up:false, t:0, opened:0, n:0, tw:0 };
 function squareGift(){ lidW=1; lidH=1; boxH=0.26; cam.fill=0.8; giftToken++;
   lidTex=texture(lidCanvas(1,1,null,null),{repeat:false},lidTex); foilTex=texture(blankMask,{repeat:false},foilTex);
-  buildStatic(); buildCloth(); fitCamera(); caseS.up=false; caseS.t=0; caseS.opened=0; }
+  buildStatic(); buildCloth(); fitCamera(); letter.boxTy=cam.ty; letter.boxD=cam.D; caseS.up=false; caseS.t=0; caseS.opened=0; }
 const _newGift=newGift; newGift=function(same){ _newGift(same); squareGift(); };
 function mRotX(a){ const c=Math.cos(a), s=Math.sin(a); return new Float32Array([1,0,0,0, 0,c,s,0, 0,-s,c,0, 0,0,0,1]); }
 function mRotY(a){ const c=Math.cos(a), s=Math.sin(a); return new Float32Array([c,0,-s,0, 0,1,0,0, s,0,c,0, 0,0,0,1]); }
@@ -1728,13 +1739,145 @@ async function sting(){ const A=Audio; if(!A.ctx) return; const ctx=A.ctx; if(ct
     setTimeout(()=>{ const c=document.createElement('canvas'); c.width=c.height=68; const g=c.getContext('2d'); g.drawImage(p.draw(),0,0,68,68); b.style.backgroundImage=`url(${c.toDataURL()})`; }, 400+i*120); });
   setTimeout(()=>{ const on=[...box.children][list.findIndex(p=>gift && p.id===gift.p)]; if(on) on.classList.add('on'); }, 1200); })();
 
+// ---------------------------------------------------------------- the letter
+// A handwritten letter, folded in three, lies on the table above the gift. It unfolds (top panel, then bottom) and you
+// scroll along the whole sheet, one physical paper, down to the box; at the box, dragging rips instead of scrolling.
+const LETTER_TEXT = "Leon y Alva,\n\nEsta Navidad empieza una nueva aventura para nosotros. Un nuevo país, una nueva casa, una nueva etapa en nuestras vidas. Algo que da un poquito de miedo, seguro, pero que también hace mucha ilusión.\n\nLa vida es una aventura. Una aventura de aprender, de descubrir cosas nuevas, de conocer gente y de aprender a ver el mundo con otros ojos. Vosotros tenéis la suerte de empezar a vivir algo que yo descubrí cuando tenía 20 años. Y una vez que empieza, esta aventura nunca termina.\n\nUna de las cosas más bonitas que he aprendido en mi vida es que cada vez que me voy a vivir a un lugar nuevo, en realidad nunca pierdo nada. Solo voy sumando. Más amigos, más recuerdos, más lugares donde me siento querido y más personas a las que puedo llamar familia.\n\nY estoy seguro de que a vosotros os pasará lo mismo. Mantened siempre el corazón y la mente abiertos a todo lo que un nuevo lugar os puede regalar.\n\nEspero que os guste nuestra pequeña casita. Poco a poco, entre los tres, vamos a hacer que sea nuestro hogar, lleno de risas, cariño y recuerdos bonitos.\n\nEspero que viváis en Suecia algunos de los mejores años de vuestra vida. Y estoy seguro de que así será.\n\nPorque, estemos donde estemos, vosotros siempre seréis mi hogar.\n\nFeliz Navidad, mis amores. ❤️\n\nOs quiero muchísimo,\nPapá";
+const letter={ stage:'letter', vao:null, count:0, tex:null, W:1.0, H:1, bottom:0.84, pos:null, nor:null, vbo:null, nbo:null, rows:0, cols:12,
+  t:0, top:Math.PI, bot:Math.PI, y:0, target:0, vel:0, boxTy:0, ready:false, drag:null, toGift:false };
+const PAPER_FS = COMMON + `
+in vec3 vPos; in vec3 vNor; in vec2 vUV; uniform sampler2D uTex;
+void main(){
+  bool f=gl_FrontFacing; vec3 N=normalize(vNor); if(!f) N=-N;
+  vec3 base = f ? texture(uTex, vUV).rgb : vec3(0.92,0.89,0.83)*(0.97+0.04*vnoise(vUV*vec2(260.0,700.0)));
+  // the two folds stay in the paper: a soft valley, light on one side and dark on the other
+  float d1=vUV.y-1.0/3.0, d2=vUV.y-2.0/3.0;
+  float cr = exp(-d1*d1/1.2e-5) + exp(-d2*d2/1.2e-5);
+  float side = (exp(-(d1-0.004)*(d1-0.004)/2e-5) + exp(-(d2-0.004)*(d2-0.004)/2e-5));
+  vec3 L=normalize(uLightDir), V=normalize(uEye-vPos), H=normalize(L+V);
+  float sh=shadowAt(vPos,N), ndl=max(dot(N,L),0.0);
+  vec3 col = base*(keyCol()*0.78*ndl*mix(0.45,1.0,sh) + ambient(N)*1.05)*0.92;
+  col *= 1.0 - 0.10*cr; col += vec3(0.035)*side*sh;
+  col += pow(max(dot(N,H),0.0), 24.0)*0.035*sh;
+  outColor = vec4(toneMap(col),1.0);
+}`;
+P.letter = program(VS, PAPER_FS);
+// the page: cream writing paper, the letter in blue ink, each line written a little differently
+function letterCanvas(){
+  const W=1400, M=140; let fs=62;
+  const font=s=>`${s}px "Waiting for the Sunrise", "Apple Color Emoji", "Segoe UI Emoji", cursive`;
+  const c=document.createElement('canvas'), g=c.getContext('2d');
+  const paras=LETTER_TEXT.split('\n');
+  const layout=()=>{ g.font=font(fs); const out=[]; const maxW=W-2*M;
+    paras.forEach((p,i)=>{ if(!p.trim()){ out.push({gap:true}); return; }
+      const words=p.split(/\s+/); let cur='';
+      for(const w of words){ const t=cur?cur+' '+w:w; if(g.measureText(t).width<=maxW) cur=t; else { out.push({t:cur, p:i}); cur=w; } }
+      out.push({t:cur, p:i}); });
+    return out; };
+  let lines=layout(), lh=fs*1.42, gap=fs*0.55;
+  const hOf=()=>M*1.15 + lines.reduce((a,l)=>a+(l.gap?gap:lh),0) + M*0.9;
+  while(hOf()>4000 && fs>40){ fs-=2; lh=fs*1.42; gap=fs*0.55; lines=layout(); }
+  const H=Math.round(hOf()); c.width=W; c.height=H;
+  // paper
+  g.fillStyle='#f6efe0'; g.fillRect(0,0,W,H);
+  const R=mulberry32(1225);
+  for(let i=0;i<26000;i++){ g.fillStyle=`rgba(${R()<.5?'120,95,60':'255,255,250'},${0.035*R()})`; g.fillRect(R()*W,R()*H,1+R()*2.5,1+R()*1.2); }
+  const vg=g.createRadialGradient(W*0.45,H*0.35,W*0.2,W/2,H/2,Math.hypot(W,H)*0.62); vg.addColorStop(0,'rgba(255,250,235,0)'); vg.addColorStop(1,'rgba(150,115,70,0.16)'); g.fillStyle=vg; g.fillRect(0,0,W,H);
+  // ink
+  let y=M*1.15+lh*0.6; const last=lines.length-1;
+  lines.forEach((l,i)=>{ if(l.gap){ y+=gap; return; }
+    const isGreeting = l.p===0, isSign = i>=last-1 && /Papá|muchísimo/.test(l.t);
+    const size = isGreeting ? fs*1.18 : (isSign ? fs*1.08 : fs);
+    g.font=font(size); const w=g.measureText(l.t).width;
+    const x = isSign ? W-M-w-(i===last?40:0) : M + (R()-.5)*8;
+    const rot=(R()-.5)*0.008, a=0.86+R()*0.1;
+    g.save(); g.translate(x, y+(R()-.5)*4); g.rotate(rot);
+    g.fillStyle=`rgba(28,40,105,${a})`; g.fillText(l.t,0,0);
+    g.fillStyle=`rgba(28,40,105,${a*0.25})`; g.fillText(l.t,0.8,0.6);       // a little ink spread
+    g.restore();
+    y += lh*(isGreeting?1.15:1); });
+  return c;
+}
+async function buildLetter(){
+  try{ await document.fonts.load('62px "Waiting for the Sunrise"'); }catch(_){}
+  const cv=letterCanvas(); letter.tex=texture(cv,{repeat:false});
+  letter.W=1.0; letter.H=cv.height/cv.width*letter.W;
+  const rows=3*40, cols=letter.cols, n=(rows+1)*(cols+1); letter.rows=rows;
+  letter.pos=new Float32Array(n*3); letter.nor=new Float32Array(n*3); const uv=new Float32Array(n*2), idx=new Uint16Array(rows*cols*6);
+  for(let j=0;j<=rows;j++) for(let i=0;i<=cols;i++){ const k=j*(cols+1)+i; uv[k*2]=i/cols; uv[k*2+1]=j/rows; }
+  let q=0; for(let j=0;j<rows;j++) for(let i=0;i<cols;i++){ const a=j*(cols+1)+i, b=a+1, c=a+cols+1, d=c+1; idx[q++]=a; idx[q++]=c; idx[q++]=d; idx[q++]=a; idx[q++]=d; idx[q++]=b; }
+  const vao=gl.createVertexArray(); gl.bindVertexArray(vao);
+  letter.vbo=vbo(letter.pos, gl.DYNAMIC_DRAW); attrib(0,letter.vbo,3); letter.nbo=vbo(letter.nor, gl.DYNAMIC_DRAW); attrib(1,letter.nbo,3); attrib(2,vbo(uv),2);
+  const ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,idx,gl.STATIC_DRAW); gl.bindVertexArray(null);
+  letter.vao=vao; letter.count=idx.length; shapeLetter();
+  const mid=letter.bottom+letter.H/2; letter.y=letter.target=mid; letter.ready=true;
+}
+// fold geometry: middle third flat on the table, top third hinged at its crease, bottom third at its crease
+function shapeLetter(){
+  const { rows, cols, pos, nor, W, H, bottom }=letter, z0=-boxH+0.0015, c1=bottom+H/3, c2=bottom+2*H/3;
+  const tt=letter.top, tb=letter.bot;
+  for(let j=0;j<=rows;j++){ const y=bottom+H*(1-j/rows);
+    let py=y, pz=z0, ny=0, nz=1;
+    if(y>c2+1e-6){ const d=y-c2; py=c2+d*Math.cos(tt); pz=z0+d*Math.sin(tt)+0.004*tt/Math.PI; ny=-Math.sin(tt); nz=Math.cos(tt); }
+    else if(y<c1-1e-6){ const d=c1-y; py=c1-d*Math.cos(tb); pz=z0+d*Math.sin(tb)+0.002*tb/Math.PI; ny=Math.sin(tb); nz=Math.cos(tb); }
+    else { pz += 0.0008*Math.sin(Math.PI*(y-c1)/(c2-c1)); }
+    for(let i=0;i<=cols;i++){ const k=(j*(cols+1)+i)*3, x=-W/2+W*i/cols;
+      pos[k]=x; pos[k+1]=py; pos[k+2]=pz + 0.0012*Math.sin(Math.PI*i/cols)*(nz>0.99?1:0); nor[k]=0; nor[k+1]=ny; nor[k+2]=nz; } }
+  gl.bindBuffer(gl.ARRAY_BUFFER,letter.vbo); gl.bufferSubData(gl.ARRAY_BUFFER,0,pos);
+  gl.bindBuffer(gl.ARRAY_BUFFER,letter.nbo); gl.bufferSubData(gl.ARRAY_BUFFER,0,nor);
+}
+function drawLetter(){ if(!letter.vao) return; const pr=P.letter; gl.useProgram(pr.p); bindCommon(pr, IDENT);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,letter.tex); gl.uniform1i(pr.u.uTex,0);
+  gl.bindVertexArray(letter.vao); gl.drawElements(gl.TRIANGLES,letter.count,gl.UNSIGNED_SHORT,0); }
+const visH=()=> 2*cam.D*Math.tan(FOV/2)*0.95;
+const letterTopView=()=> letter.bottom+letter.H - visH()*0.42;
+const easeIO=x=>{ x=clamp(x,0,1); return x*x*(3-2*x); };
+function updateLetter(dt){
+  if(!letter.ready) return;
+  letter.t+=dt; const t=letter.t;
+  // unfold: a beat, then the top third opens, then the bottom third; the view settles at the top of the page
+  if(letter.top>0 || letter.bot>0){ letter.top=Math.PI*(1-easeIO((t-0.7)/1.1)); letter.bot=Math.PI*(1-easeIO((t-1.6)/1.1)); shapeLetter();
+    if(t>1.6 && !letter.drag && letter.stage==='letter') letter.target=lerp(letter.target, letterTopView(), Math.min(1,dt*1.6)); }
+  if(letter.stage==='letter'){
+    if(!letter.drag){ letter.target-=letter.vel*dt; letter.vel*=Math.exp(-dt*3.5); }
+    if(letter.toGift) letter.target=lerp(letter.target, letter.boxTy, Math.min(1,dt*2.2));
+    const lo=letter.boxTy, hi=Math.max(letterTopView(), letter.bottom+letter.H/2);
+    letter.target=clamp(letter.target, lo, hi);
+    if(letter.target<=lo+0.01 && letter.t>2.6){ enterGift(); }
+  } else letter.target=letter.boxTy;
+  letter.y=lerp(letter.y, letter.target, Math.min(1, dt*7));
+  // reading distance: the page about 92% of a phone's width, or a comfortable column on a big screen; the box view at the gift
+  const frac=Math.min(0.92, 600/cssW), Dread=letter.W/(frac*2*Math.tan(FOV/2)*(cssW/cssH));
+  const toBox=clamp((letter.bottom-letter.y)/(letter.bottom-letter.boxTy),0,1), Dwant=lerp(Dread, letter.boxD||cam.D, easeIO(toBox));
+  cam.D=lerp(cam.D, Dwant, Math.min(1, dt*5));
+  cam.ty=letter.y; setView(cam.yaw, cam.pitch);
+  // light and shadows follow the view along the table
+  const R=Math.max(1.3, visH()*0.75), cy=letter.y, lp=[LIGHT[0]*4, cy+LIGHT[1]*4, LIGHT[2]*4-boxH*0.5];
+  lightVP=M4.mul(M4.ortho(-R,R,-R,R,0.5,9), M4.lookAt(lp,[0,cy,-boxH*0.5],[0,1,0]));
+  const nearEnd = letter.stage==='letter' && letter.t>2.6 && letter.y < letter.bottom + visH()*0.35;
+  $('#open-gift').classList.toggle('show', nearEnd && !letter.toGift);
+}
+function enterGift(){ if(letter.stage==='gift') return; letter.stage='gift'; letter.toGift=false; letter.vel=0;
+  $('#open-gift').classList.remove('show'); $('#shake').classList.remove('wait'); }
+function backToLetter(){ if(letter.stage!=='gift' || caseS.opened>0.03 || grab.on) return; letter.stage='letter'; letter.target=letter.boxTy+0.25; $('#shake').classList.add('wait'); }
+// scrolling: wheel, or dragging the page (finger or mouse) with a little momentum
+addEventListener('wheel', e=>{ if(!letter.ready) return; e.preventDefault();
+  if(letter.stage==='gift'){ if(e.deltaY<-6) backToLetter(); return; }
+  letter.toGift=false; letter.target -= e.deltaY*visH()/cssH*0.9; }, { passive:false });
+canvas.addEventListener('pointerdown', e=>{ if(letter.stage!=='letter' || !letter.ready) return; Audio.unlock(); letter.toGift=false; letter.drag={ y:e.clientY, t:performance.now(), v:0 }; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} });
+canvas.addEventListener('pointermove', e=>{ const d=letter.drag; if(!d) return; const dy=e.clientY-d.y, now=performance.now(), k=visH()/cssH;
+  letter.target += dy*k; d.v = lerp(d.v, -dy*k/Math.max(1,(now-d.t))*1000, 0.4); d.y=e.clientY; d.t=now; });
+const endLetterDrag=()=>{ if(letter.drag){ letter.vel=letter.drag.v; letter.drag=null; } };
+canvas.addEventListener('pointerup', endLetterDrag); canvas.addEventListener('pointercancel', endLetterDrag);
+$('#open-gift').onclick=()=>{ Audio.unlock(); letter.toGift=true; letter.vel=0; };
+
 // ---------------------------------------------------------------- boot
 (async function boot(){
   try{ await Promise.all([document.fonts.load('700 80px "Pixelify Sans"'), document.fonts.load('700 40px "Courier Prime"')]); }catch(_){}
   try{ gift={ v:'gta', p:'stars', s:2512 }; newGift(true); }catch(e){ window.__bootErr=String(e.stack||e); console.error('boot '+window.__bootErr); }
   warmPatterns();
   requestAnimationFrame(t=>{ lastT=t; requestAnimationFrame(frame); });
-  openSharedGift();
+  openSharedGift(); $('#shake').classList.add('wait'); buildLetter();
   window.__unwrap = { get S(){ return S; }, perf, newGift, get grab(){ return grab; }, get present(){ return present; }, slide, pile, get VP(){ return VP; }, get boxH(){ return boxH; }, get M(){ return Math.max(lidW,lidH); } };
 })();
 </script>
