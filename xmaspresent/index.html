@@ -1710,11 +1710,16 @@ function updateCase(dt){
   if(!caseS.up && caseS.opened>=0.8){ caseS.up=true; caseS.t=0; sting(); if(navigator.vibrate) navigator.vibrate([20,60,30]); }
   if(caseS.up) caseS.t+=dt;
 }
-// a little bell flourish for the reveal
-function sting(){ const A=Audio; if(!A.ctx||!A.on) return; const ctx=A.ctx, t0=ctx.currentTime, out=A.out||ctx.destination;
-  [[76,0],[79,0.09],[84,0.18],[88,0.3]].forEach(([m,dl])=>{ const f=440*Math.pow(2,(m-69)/12);
-    [[1,0.22,2.2],[2.0,0.1,3.2],[2.76,0.07,4.5],[5.4,0.04,7]].forEach(([r,a,d])=>{ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='sine'; o.frequency.value=f*r;
-      g.gain.setValueAtTime(0,t0+dl); g.gain.linearRampToValueAtTime(a,t0+dl+0.005); g.gain.exponentialRampToValueAtTime(0.0001,t0+dl+1.6/d*2); o.connect(g); g.connect(out); o.start(t0+dl); o.stop(t0+dl+2); }); }); }
+// the reveal plays the theme (75 s, faded out), then pauses a moment and loops, through the game's audio
+// context (already unlocked by the first tap, so it works on iPhone too)
+const theme={ data:null, buf:null, gain:null, on:false };
+fetch('theme.mp3').then(r=>r.arrayBuffer()).then(d=>{ theme.data=d; }).catch(()=>{});
+async function sting(){ const A=Audio; if(!A.ctx) return; const ctx=A.ctx; if(ctx.state==='suspended') ctx.resume();
+  if(theme.on) return; theme.on=true;
+  try{ if(!theme.buf){ if(!theme.data) theme.data=await (await fetch('theme.mp3')).arrayBuffer(); theme.buf=await ctx.decodeAudioData(theme.data.slice(0)); } }catch(_){ theme.on=false; return; }
+  theme.gain=ctx.createGain(); theme.gain.gain.value=A.on?0.9:0; theme.gain.connect(ctx.destination);
+  const play=at=>{ const src=ctx.createBufferSource(); src.buffer=theme.buf; src.connect(theme.gain); src.start(at); src.onended=()=>play(ctx.currentTime+1.5); };
+  play(ctx.currentTime+0.05); }
 // pick the paper: small swatches of each print, gone once the ripping starts
 (function papers(){ const box=$('#papers'); if(!box) return; const list=PATTERNS;
   list.forEach((p,i)=>{ const b=document.createElement('button'); b.title=p.name; b.setAttribute('aria-label', p.name+' paper'); b.style.backgroundColor=p.bg; box.appendChild(b);
