@@ -11,8 +11,8 @@
   <link href="https://fonts.googleapis.com/css2?family=Pixelify+Sans:wght@400;600;700&family=Courier+Prime:wght@400;700&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Waiting+for+the+Sunrise&display=swap" rel="stylesheet">
   <link href="https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Chewy&family=Cinzel:wght@700&family=Comic+Neue:wght@700&family=Cormorant+Garamond:ital,wght@0,600;1,600&family=IBM+Plex+Mono:wght@600&family=Playfair+Display:wght@700;900&family=Righteous&family=Rubik+Mono+One&family=Shrikhand&family=Space+Grotesk:wght@700&family=VT323&display=swap" rel="stylesheet">
-  <script src="../vouchers.js"></script>
-  <script src="../cards.js"></script>
+  <script src="/vouchers.js"></script>
+  <script src="/cards.js"></script>
   <style>
     :root{ --cover:#F03B2C; --bg:#2D4A3E; }
     *{ box-sizing:border-box; touch-action:manipulation; }   /* no double-tap zoom on iPhone (taps stay instant) */
@@ -339,7 +339,7 @@ const packshotCache = new Map();
 function loadPackshot(id){
   if(packshotCache.has(id)) return packshotCache.get(id);
   const vv=PRESENTS.find(x=>x.id===id); if(vv && vv.noshot) return Promise.resolve(null);   // typographic coupons have no picture
-  const p=new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=`../assets/packshots/${id}.png`; });
+  const p=new Promise(res=>{ const im=new Image(); im.onload=()=>res(im); im.onerror=()=>res(null); im.src=`/assets/packshots/${id}.png`; });
   packshotCache.set(id,p); return p;
 }
 function lidCanvas(lidW, lidH, v, img){
@@ -653,7 +653,7 @@ const caseMesh=(()=>{ const P_=[],N_=[],U_=[]; const q=(v,n,u)=>{ for(const k of
   q([[-h,h,z],[-h,h,-z],[-h,-h,-z],[-h,-h,z]],[-1,0,0],none); q([[h,-h,z],[h,-h,-z],[h,h,-z],[h,h,z]],[1,0,0],none);
   const vao=gl.createVertexArray(); gl.bindVertexArray(vao); attrib(0,vbo(new Float32Array(P_)),3); attrib(1,vbo(new Float32Array(N_)),3); attrib(2,vbo(new Float32Array(U_)),2); gl.bindVertexArray(null);
   return { vao, count:P_.length/3 }; })();
-let artTex=null; { const im=new Image(); im.onload=()=>{ artTex=texture(im,{repeat:false}); }; im.src='gta6.jpg'; }
+let artTex=null; { const im=new Image(); im.onload=()=>{ artTex=texture(im,{repeat:false}); }; im.src='/xmaspresent/gta6.jpg'; }
 const shadowFB = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFB);
 gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, shadowTex, 0);
 gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
@@ -1760,10 +1760,10 @@ function updateCase(dt){
 // the reveal plays the theme (75 s, faded out), then pauses a moment and loops, through the game's audio
 // context (already unlocked by the first tap, so it works on iPhone too)
 const theme={ data:null, buf:null, gain:null, on:false };
-fetch('theme.mp3').then(r=>r.arrayBuffer()).then(d=>{ theme.data=d; }).catch(()=>{});
+fetch('/xmaspresent/theme.mp3').then(r=>r.arrayBuffer()).then(d=>{ theme.data=d; }).catch(()=>{});
 async function sting(){ const A=Audio; if(!A.ctx) return; const ctx=A.ctx; if(ctx.state==='suspended') ctx.resume();
   if(theme.on) return; theme.on=true;
-  try{ if(!theme.buf){ if(!theme.data) theme.data=await (await fetch('theme.mp3')).arrayBuffer(); theme.buf=await ctx.decodeAudioData(theme.data.slice(0)); } }catch(_){ theme.on=false; return; }
+  try{ if(!theme.buf){ if(!theme.data) theme.data=await (await fetch('/xmaspresent/theme.mp3')).arrayBuffer(); theme.buf=await ctx.decodeAudioData(theme.data.slice(0)); } }catch(_){ theme.on=false; return; }
   theme.gain=ctx.createGain(); theme.gain.gain.value=A.on?0.9:0; theme.gain.connect(ctx.destination);
   const play=at=>{ const src=ctx.createBufferSource(); src.buffer=theme.buf; src.connect(theme.gain); src.start(at); src.onended=()=>play(ctx.currentTime+1.5); };
   play(ctx.currentTime+0.05); }
