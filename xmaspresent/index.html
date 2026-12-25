@@ -1712,13 +1712,15 @@ function caseModel(){
 // how much of the paper over the case is gone (attached or loose paper still lying on it counts as covering)
 function openedFraction(){ const cw=S.nx-1; let n=0, tot=0;
   for(let c=0;c<S.C;c++){ const i=c%cw, j=(c/cw)|0, u=(i+0.5)/cw, v=(j+0.5)/(S.ny-1); if(Math.abs(u-0.5)>0.33||Math.abs(v-0.5)>0.33) continue; tot++;   // the middle of the cover, not the rim strips
-    if(!S.calive[c]) continue; const a=j*S.nx+i, x=S.pos[a*3], y=S.pos[a*3+1]; if(Math.abs(x)>0.46||Math.abs(y)>0.46) continue; n++; }
+    if(!S.calive[c]) continue; const a=j*S.nx+i, x=S.pos[a*3], y=S.pos[a*3+1], z=S.pos[a*3+2];
+    if(S.anchored && !S.anchored[a]) continue;              // torn-off scraps (even ones that fell into the box) don't cover it
+    if(z<-0.06 || Math.abs(x)>0.46||Math.abs(y)>0.46) continue; n++; }
   return 1-n/Math.max(1,tot); }
 function updateCase(dt){
   if(!S) return;
   if(++caseS.n%8===0) caseS.opened=openedFraction();
   if(caseS.opened>0.03){ const p=$('#papers'); if(p) p.classList.add('gone'); }
-  if(!caseS.up && caseS.opened>=0.8){ caseS.up=true; caseS.t=0; sting(); if(navigator.vibrate) navigator.vibrate([20,60,30]); }
+  if(!caseS.up && caseS.opened>=0.75){ caseS.up=true; caseS.t=0; sting(); if(navigator.vibrate) navigator.vibrate([20,60,30]); }
   if(caseS.up) caseS.t+=dt;
 }
 // the reveal plays the theme (75 s, faded out), then pauses a moment and loops, through the game's audio
