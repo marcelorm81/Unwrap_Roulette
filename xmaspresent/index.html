@@ -1309,7 +1309,8 @@ const INSIDE={ gta:'thud', ice:'slosh', oliveoil:'slosh', lasagna:'slosh', plant
 const KINDS={ rattle:{ n:4, r:0.16, e:0.55, fr:0.6 }, thud:{ n:1, r:0.42, e:0.25, fr:1.6 }, slosh:{ n:2, r:0.35, e:0.12, fr:2.4 }, card:{ n:1, r:0.5, e:0.18, fr:1.2 } };
 const inside={ kx:0, ky:0, id:null, kind:'card', obj:[], px:0, py:0, vx:0, vy:0, ax:0, ay:0, has:false, mx:0.5, my:0.5, tx:0, ty:0, dax:0, day:0 };
 addEventListener('pointermove', e=>{ if(e.pointerType==='mouse'){ inside.mx=e.clientX/innerWidth; inside.my=e.clientY/innerHeight; } });
-function onMotion(e){ const a=e.acceleration; if(a && a.x!=null){ inside.dax=a.x; inside.day=a.y; } }        // shaking the phone (m/s²)
+function onMotion(e){ const a=e.acceleration; if(a && a.x!=null){ inside.dax=a.x; inside.day=a.y;
+  if(Math.hypot(a.x,a.y,a.z||0)>16 && typeof letter!=='undefined' && letter.stage==='gift' && !torn && typeof hintSound==='function') hintSound(); } }        // shaking the phone (m/s²)
 function insideTick(dt){
   if(dt<=0) return; const live = showcase.k===0 && !torn && !slide.on && !grab.on && letter.stage==='gift';
   if(inside.id!==present.id){ inside.id=present.id; inside.kind=INSIDE[present.id]||'card'; const K=KINDS[inside.kind];
@@ -1346,7 +1347,40 @@ function updateBoxShake(dt){ inside.kx=0; inside.ky=0; if(boxShake.t<0) return;
   MODEL=new Float32Array([c,si,0,0, -si,c,0,0, 0,0,1,0, x,0,0,1]);
   inside.kx = 0.3*w*w*sn*env; inside.ky = 0.08*w*w*Math.cos(w*t*0.5)*env;    // the box's acceleration, felt by what's inside
 }
-$('#shake').onclick=()=>{ Audio.unlock(); if(boxShake.t<0 && !torn) boxShake.t=0; if(navigator.vibrate) navigator.vibrate([12,40,12,40,12]); };
+// what's inside? each shake plays one muffled clue from the box (engine, shots, siren, tyres, horn, helicopter), never the same twice running
+const hint={ last:-1, at:0 };
+function hintSound(){
+  const A=Audio; if(!A.ctx || !A.on) return; const ctx=A.ctx, now=ctx.currentTime;
+  if(now-hint.at<0.9) return; hint.at=now;
+  let k; do{ k=(Math.random()*6)|0; }while(k===hint.last); hint.last=k;
+  // everything goes through the box: muffled, a little boxy resonance
+  const box=ctx.createBiquadFilter(); box.type='lowpass'; box.frequency.value=900+Math.random()*300; box.Q.value=0.9;
+  const body=ctx.createBiquadFilter(); body.type='peaking'; body.frequency.value=320; body.gain.value=5; body.Q.value=1.2;
+  const out=ctx.createGain(); out.gain.value=0.55; box.connect(body); body.connect(out); out.connect(A.out||ctx.destination);
+  const noise=dur=>{ const b=ctx.createBuffer(1, Math.ceil(ctx.sampleRate*dur), ctx.sampleRate), d=b.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1; const s=ctx.createBufferSource(); s.buffer=b; return s; };
+  const env=(g,t0,a,peak,hold,rel)=>{ g.gain.setValueAtTime(0,t0); g.gain.linearRampToValueAtTime(peak,t0+a); g.gain.setValueAtTime(peak,t0+a+hold); g.gain.exponentialRampToValueAtTime(0.0001,t0+a+hold+rel); };
+  const t=now+0.02;
+  if(k===0){ // engine rev: two detuned saws climbing and dropping, with a rough idle wobble
+    for(const det of [1,1.012]){ const o=ctx.createOscillator(), g=ctx.createGain(), lfo=ctx.createOscillator(), lg=ctx.createGain(); o.type='sawtooth';
+      o.frequency.setValueAtTime(48*det,t); o.frequency.exponentialRampToValueAtTime(150*det,t+0.45); o.frequency.exponentialRampToValueAtTime(70*det,t+1.0);
+      lfo.frequency.value=22; lg.gain.value=6; lfo.connect(lg); lg.connect(o.frequency); env(g,t,0.05,0.35,0.7,0.35); o.connect(g); g.connect(box); o.start(t); lfo.start(t); o.stop(t+1.3); lfo.stop(t+1.3); } }
+  else if(k===1){ // gunshots: three sharp cracks with a low thump each
+    [0,0.13,0.31].forEach((dl,i)=>{ const n=noise(0.25), g=ctx.createGain(); env(g,t+dl,0.002,0.9-i*0.1,0.005,0.16); n.connect(g); g.connect(box); n.start(t+dl);
+      const o=ctx.createOscillator(), og=ctx.createGain(); o.frequency.setValueAtTime(140,t+dl); o.frequency.exponentialRampToValueAtTime(40,t+dl+0.12); env(og,t+dl,0.002,0.8,0.01,0.14); o.connect(og); og.connect(box); o.start(t+dl); o.stop(t+dl+0.3); }); }
+  else if(k===2){ // police siren: a wail rising and falling, twice
+    const o=ctx.createOscillator(), g=ctx.createGain(); o.type='triangle'; o.frequency.setValueAtTime(620,t);
+    [[1.0,980],[0.42,620],[0.42,980],[0.42,620]].reduce((tt,[d,f])=>{ o.frequency.linearRampToValueAtTime(f,tt+d); return tt+d; }, t);
+    env(g,t,0.08,0.32,1.9,0.4); o.connect(g); g.connect(box); o.start(t); o.stop(t+2.5); }
+  else if(k===3){ // tyre screech: a squealing band of noise that wobbles in pitch
+    const n=noise(1.1), bp=ctx.createBiquadFilter(), g=ctx.createGain(), lfo=ctx.createOscillator(), lg=ctx.createGain(); bp.type='bandpass'; bp.Q.value=14; bp.frequency.setValueAtTime(1500,t); bp.frequency.linearRampToValueAtTime(1150,t+0.9);
+    lfo.frequency.value=9; lg.gain.value=90; lfo.connect(lg); lg.connect(bp.frequency); env(g,t,0.04,1.4,0.6,0.35); n.connect(bp); bp.connect(g); g.connect(box); n.start(t); lfo.start(t); lfo.stop(t+1.2); }
+  else if(k===4){ // car horn: two beeps, a slightly sour chord
+    [0,0.32].forEach(dl=>{ for(const f of [392,494]){ const o=ctx.createOscillator(), g=ctx.createGain(); o.type='square'; o.frequency.value=f; env(g,t+dl,0.01,0.12,dl?0.38:0.16,0.06); o.connect(g); g.connect(box); o.start(t+dl); o.stop(t+dl+0.7); } }); }
+  else { // helicopter: chopping noise, thumping a dozen times a second, passing by
+    const n=noise(1.8), g=ctx.createGain(), chop=ctx.createGain(), lfo=ctx.createOscillator(), lg=ctx.createGain(); lfo.type='square'; lfo.frequency.value=13; lg.gain.value=0.5; chop.gain.value=0.5;
+    lfo.connect(lg); lg.connect(chop.gain); env(g,t,0.5,1.1,0.6,0.6); n.connect(chop); chop.connect(g); g.connect(box); n.start(t); lfo.start(t); lfo.stop(t+1.9); }
+}
+$('#shake').onclick=()=>{ Audio.unlock(); if(boxShake.t<0 && !torn){ boxShake.t=0; hintSound(); } if(navigator.vibrate) navigator.vibrate([12,40,12,40,12]); };
 let lastHaptic=0; function haptic(){ const n=performance.now(); if(n-lastHaptic>70 && navigator.vibrate){ navigator.vibrate(6); lastHaptic=n; } }
 
 // ---------------------------------------------------------------- render
